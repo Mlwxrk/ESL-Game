@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font for better English display and overall look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            direction: ltr; /* Ensure the entire document respects LTR */
+        }
+        .word-display-letter {
+            display: inline-block;
+            width: 2.5rem; /* Fixed width for letters */
+            height: 3rem;
+            line-height: 3rem;
+            text-align: center;
+            font-size: 2rem;
+            font-weight: bold;
+            margin: 0 0.25rem;
+            border-bottom: 3px solid #6366f1; /* Indigo line */
+        }
+        .word-display-space {
+            /* Style for the space/separator */
+            display: inline-block;
+            width: 1.5rem;
+            height: 3rem;
+            line-height: 3rem;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 0 0.25rem;
+            color: #9ca3af; /* Gray color for separator */
+        }
+        /* Style the input for better visibility */
+        #guess-input {
+            width: 4rem;
+            text-align: center;
+            font-size: 1.5rem;
+            text-transform: uppercase;
+        }
+        /* Style for the image container */
+        #hangman-image-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f3f4f6; /* Light gray background for image area */
+            border-radius: 0.5rem;
+            padding: 1rem;
+            min-width: 200px; /* Ensure space for the image */
+        }
+        #hangman-figure {
+            width: 100%;
+            max-width: 200px;
+            height: auto;
+            border-radius: 0.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Increased max-w to 3xl to ensure long words like "COMMUNICATE" fit on one line -->
+    <div id="game-container" class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-3xl border-t-8 border-indigo-600">
+        <h1 class="text-3xl font-extrabold text-gray-800 mb-6 text-center">Hangman Game</h1>
+        <p class="text-center text-gray-600 mb-6">Guess letters to find the secret word or phrase. You have 7 wrong attempts!</p>
+
+        <!-- Hangman Display Area -->
+        <div class="flex flex-col md:flex-row gap-6 mb-8">
+            <!-- REPLACED <pre> with <img> for image display -->
+            <div id="hangman-image-container" class="flex-shrink-0">
+                <img id="hangman-figure" alt="Hangman Figure" class="transition-opacity duration-300">
+            </div>
+
+            <!-- Word and Status -->
+            <div class="flex-grow flex flex-col justify-between">
+                <div id="word-display" class="mb-6 flex justify-center flex-wrap" dir="ltr">
+                    <!-- Letters will be rendered here -->
+                </div>
+
+                <div class="bg-indigo-100 p-4 rounded-lg shadow-inner">
+                    <p class="text-sm font-semibold text-indigo-700 mb-2">Guessed Letters:</p>
+                    <div id="guessed-letters" class="text-2xl font-mono text-red-600 tracking-wider">
+                        <!-- Guessed letters will appear here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input and Control -->
+        <div id="controls" class="flex flex-col items-center gap-4">
+            <div class="flex gap-2 items-center">
+                <input type="text" id="guess-input" maxlength="1"
+                       class="border-2 border-indigo-400 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                       placeholder="A">
+                <button id="guess-button"
+                        class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg shadow-md transition duration-200">
+                    Guess
+                </button>
+            </div>
+            <p id="message" class="text-lg font-medium h-6"></p>
+            <button id="new-game-button"
+                    class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg shadow-md transition duration-200 hidden">
+                New Game
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal for Win/Loss -->
+    <div id="modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 z-50">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm text-center">
+            <h2 id="modal-title" class="text-3xl font-extrabold mb-4 text-gray-800"></h2>
+            <p id="modal-text" class="text-xl mb-6 text-gray-600"></p>
+            <button id="modal-new-game"
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg shadow-md transition duration-200">
+                Start New Game
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Setup ---
+        // Words are converted to uppercase for case-insensitive matching
+        const ENGLISH_WORDS = [
+            "HARD", "MAKE SURE", "OF COURSE", "AMAZING", "EXCITING", "PAIN", "BUSINESS",
+            "EXPECT", "PART OF", "FEEL", "JOB", "THE SAME", "CHECK", "COMMUNICATE", "GREAT"
+        ];
+        const MAX_ERRORS = 7;
+
+        // NEW: Array of image URLs for each hangman stage (0 to 7 errors).
+        // NOTE: These are placeholder URLs. If you were to use Base64, you would insert
+        // the full 'data:image/png;base64,...' strings here for a truly self-contained file.
+        const HANGMAN_IMAGE_STAGES = [
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+0', // 0 errors (Gallows only)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+1', // 1 error (Head)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+2', // 2 errors (Body)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+3', // 3 errors (1 Arm)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+4', // 4 errors (2 Arms)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+5', // 5 errors (1 Leg)
+            'https://placehold.co/200x200/cccccc/333333?text=Stage+6', // 6 errors (2 Legs)
+            'https://placehold.co/200x200/ff0000/ffffff?text=GAME+OVER', // 7 errors (Full Figure / Game Over)
+        ];
+
+        // --- DOM Elements ---
+        const wordDisplayEl = document.getElementById('word-display');
+        const guessedLettersEl = document.getElementById('guessed-letters');
+        // hangmanFigureEl is now an <img> tag
+        const hangmanFigureEl = document.getElementById('hangman-figure'); 
+        const guessInputEl = document.getElementById('guess-input');
+        const guessButtonEl = document.getElementById('guess-button');
+        const messageEl = document.getElementById('message');
+        const modalEl = document.getElementById('modal');
+        const modalTitleEl = document.getElementById('modal-title');
+        const modalTextEl = document.getElementById('modal-text');
+        const modalNewGameBtn = document.getElementById('modal-new-game');
+        const controlsEl = document.getElementById('controls');
+
+        // --- Game State ---
+        let selectedWord = '';
+        let guessedLetters = new Set();
+        let wrongGuesses = 0;
+        let gameActive = false;
+
+        // --- Utility Functions ---
+
+        // Converts user input to a canonical format (English, single character, uppercase)
+        function normalizeGuess(input) {
+            if (!input || typeof input !== 'string') return '';
+            // Basic cleaning: trim whitespace and take the first character, then uppercase it
+            let letter = input.trim().substring(0, 1).toUpperCase();
+            // Check if it's an English letter (A-Z)
+            const englishRegex = /^[A-Z]$/;
+            return englishRegex.test(letter) ? letter : '';
+        }
+
+        // --- Rendering Functions ---
+
+        function updateWordDisplay() {
+            wordDisplayEl.innerHTML = selectedWord.split('').map(char => {
+                if (char === ' ') {
+                    // Automatically reveal spaces and display a separator
+                    return `<span class="word-display-space">-</span>`;
+                }
+                const isGuessed = guessedLetters.has(char);
+                return `<span class="word-display-letter text-gray-900">${isGuessed ? char : '_'}</span>`;
+            }).join('');
+        }
+
+        function updateGuessedLettersDisplay() {
+            // Sort guessed letters alphabetically for cleaner display
+            const sortedGuesses = Array.from(guessedLetters).sort().join(', ');
+            guessedLettersEl.textContent = sortedGuesses;
+        }
+
+        // UPDATED: Function now sets the image source instead of text content
+        function updateHangmanFigure() {
+            // Ensure we don't go out of bounds
+            const stageIndex = Math.min(wrongGuesses, HANGMAN_IMAGE_STAGES.length - 1);
+            hangmanFigureEl.src = HANGMAN_IMAGE_STAGES[stageIndex];
+        }
+
+        function showModal(title, text) {
+            modalTitleEl.textContent = title;
+            modalTextEl.textContent = text;
+            modalEl.classList.remove('hidden');
+        }
+
+        function hideModal() {
+            modalTitleEl.textContent = '';
+            modalTextEl.textContent = '';
+            modalEl.classList.add('hidden');
+        }
+
+        // --- Game Logic ---
+
+        function checkWinCondition() {
+            // Check if every non-space character has been guessed
+            const lettersToGuess = selectedWord.replace(/ /g, '').split('');
+            return lettersToGuess.every(letter => guessedLetters.has(letter));
+        }
+
+        function checkGameStatus() {
+            if (checkWinCondition()) {
+                endGame(true);
+            } else if (wrongGuesses >= MAX_ERRORS) {
+                endGame(false);
+            }
+        }
+
+        function endGame(isWinner) {
+            gameActive = false;
+            guessButtonEl.disabled = true;
+            guessInputEl.disabled = true;
+
+            controlsEl.classList.add('hidden');
+
+            // Ensure the final image is shown
+            updateHangmanFigure(); 
+
+            if (isWinner) {
+                showModal('Victory!', `Congratulations! The word was: ${selectedWord}`);
+            } else {
+                showModal('Game Over', `Too bad... The word was: ${selectedWord}`);
+            }
+        }
+
+        function handleGuess() {
+            if (!gameActive) return;
+
+            const input = normalizeGuess(guessInputEl.value);
+            guessInputEl.value = '';
+            messageEl.textContent = '';
+            messageEl.classList.remove('text-red-500', 'text-green-500', 'text-yellow-600');
+
+            if (!input) {
+                messageEl.textContent = 'Please enter one English letter (A-Z).';
+                messageEl.classList.add('text-yellow-600');
+                return;
+            }
+
+            if (guessedLetters.has(input)) {
+                messageEl.textContent = `The letter "${input}" was already guessed. Try another one.`;
+                messageEl.classList.add('text-yellow-600');
+                return;
+            }
+
+            guessedLetters.add(input);
+
+            if (selectedWord.includes(input)) {
+                messageEl.textContent = `Correct! The letter "${input}" is in the word.`;
+                messageEl.classList.add('text-green-500');
+            } else {
+                messageEl.textContent = `Wrong! The letter "${input}" is not in the word.`;
+                messageEl.classList.add('text-red-500');
+                wrongGuesses++;
+                updateHangmanFigure(); // Update image on wrong guess
+            }
+
+            updateWordDisplay();
+            updateGuessedLettersDisplay();
+            checkGameStatus();
+        }
+
+        function startGame() {
+            hideModal();
+            wrongGuesses = 0;
+            guessedLetters.clear();
+            gameActive = true;
+            guessButtonEl.disabled = false;
+            guessInputEl.disabled = false;
+            guessInputEl.value = '';
+            messageEl.textContent = '';
+            controlsEl.classList.remove('hidden');
+
+            // Pick a new word
+            const randomIndex = Math.floor(Math.random() * ENGLISH_WORDS.length);
+            selectedWord = ENGLISH_WORDS[randomIndex];
+
+            // Initialize display
+            updateWordDisplay();
+            updateGuessedLettersDisplay();
+            updateHangmanFigure(); // Show initial image
+            guessInputEl.focus();
+        }
+
+        // --- Event Listeners ---
+        guessButtonEl.addEventListener('click', handleGuess);
+        guessInputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                handleGuess();
+            }
+        });
+
+        modalNewGameBtn.addEventListener('click', startGame);
+
+        // Start the game on page load
+        window.onload = startGame;
+    </script>
+</body>
+</html>
